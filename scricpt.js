@@ -16,7 +16,7 @@ const layerConfigs = [
   { name: 'FEEDER', file: 'data/feeder.geojson', color: '#fdd835', style: { color: '#fdd835', weight: 1.8 } },
   { name: 'River', file: 'data/river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
   { name: 'Main house', file: 'data/main_house.geojson', color: '#4e342e', isPoint: true },
-  { name: 'Airstrip', file: 'data/airstrip.geojson', color: '#212121', isPoint: true },
+  { name: 'Airstrip', file: 'airstrip.geojson', color: '#212121', isPoint: true },
   { name: 'Hotel', file: 'data/hotel.geojson', color: '#1565c0', isPoint: true }
 ];
 
