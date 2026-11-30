@@ -47,13 +47,24 @@
         <h3>🧭 Directions</h3>
         <div class="select-box">
           <label for="origin-input">From (place or lat,lng)</label>
-          <input type="text" id="origin-input" placeholder="e.g. Main gate or 0.01, 36.81" />
+          <input type="text" id="origin-input" placeholder="e.g. Main gate or use GPS" />
+          <button id="use-origin-gps-btn" type="button">📍 Use my current location</button>
         </div>
         <div class="select-box">
           <label for="destination-input">To (place or lat,lng)</label>
           <input type="text" id="destination-input" placeholder="Select a feature or enter place..." />
         </div>
-        <button id="directions-btn" type="button">Get directions</button>
+        <div class="select-box">
+          <label for="travel-mode">Travel mode</label>
+          <select id="travel-mode">
+            <option value="driving">🚗 Vehicle</option>
+            <option value="walking">🚶 Walking</option>
+            <option value="cycling">🚴 Cycling</option>
+          </select>
+        </div>
+        <button id="directions-btn" type="button">Show route on map</button>
+        <button id="clear-route-btn" type="button">Clear route</button>
+        <p class="hint" id="route-summary">Select origin &amp; destination to view route and travel time.</p>
       </div>
 
       <!-- Issue Reporting Widget -->
@@ -69,8 +80,9 @@
           </select>
         </div>
         <div class="select-box">
-          <label for="issue-location">Location (click map or enter)</label>
-          <input type="text" id="issue-location" placeholder="Click map or enter lat,lng / place" />
+          <label for="issue-location">Location (click map, GPS, or enter)</label>
+          <input type="text" id="issue-location" placeholder="Click map or use GPS..." />
+          <button id="use-issue-gps-btn" type="button">📍 Use my current location</button>
         </div>
         <div class="select-box">
           <label for="issue-notes">Notes</label>
@@ -115,7 +127,7 @@
       { name: 'River', file: 'river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
       { name: 'Main house', file: 'main_house.geojson', color: '#4e342e', isPoint: true },
       { name: 'Airstrip', file: 'airstrip.geojson', color: '#212121', isPoint: true },
-      { name: 'Hotel', file: 'data/hotel.geojson', color: '#1565c0', isPoint: true }
+      { name: 'Hotel', file: 'hotel.geojson', color: '#1565c0', isPoint: true }
     ];
 
     const overlays = {};
@@ -126,17 +138,22 @@
     const selectEl = document.getElementById('feature-select');
     const searchInput = document.getElementById('search-input');
     const searchBtn = document.getElementById('search-btn');
-    const infoBox = document.querySelector('.hint');
+    const infoBox = document.querySelector('.search-widget .hint');
     const resetBtn = document.getElementById('reset-view-btn');
     const collapseBtn = document.getElementById('collapse-btn');
     const sidebar = document.getElementById('sidebar');
 
     const originInput = document.getElementById('origin-input');
     const destinationInput = document.getElementById('destination-input');
+    const useOriginGpsBtn = document.getElementById('use-origin-gps-btn');
+    const travelModeEl = document.getElementById('travel-mode');
     const directionsBtn = document.getElementById('directions-btn');
+    const clearRouteBtn = document.getElementById('clear-route-btn');
+    const routeSummaryEl = document.getElementById('route-summary');
 
     const issueTypeEl = document.getElementById('issue-type');
     const issueLocationEl = document.getElementById('issue-location');
+    const useIssueGpsBtn = document.getElementById('use-issue-gps-btn');
     const issueNotesEl = document.getElementById('issue-notes');
     const submitIssueBtn = document.getElementById('submit-issue-btn');
     const issueLogList = document.getElementById('issue-log-list');
@@ -147,17 +164,34 @@
       { collapsed: false }
     ).addTo(map);
 
+    const routeLayerGroup = L.layerGroup().addTo(map);
+    overlays['Route line'] = routeLayerGroup;
+    layerControl.addOverlay(routeLayerGroup, 'Route line');
+
     const issuesLayerGroup = L.layerGroup().addTo(map);
     overlays['Reported issues'] = issuesLayerGroup;
     layerControl.addOverlay(issuesLayerGroup, 'Reported issues');
 
     let pickedIssueLatLng = null;
+    let userLocationMarker = null;
 
     const issueColors = {
       'Pipe burst': '#0288d1',
       'Puncture': '#ef6c00',
       'Mortality': '#c62828',
       'Other': '#5e35b1'
+    };
+
+    const modeColors = {
+      driving: '#1565c0',
+      walking: '#2e7d32',
+      cycling: '#ef6c00'
+    };
+
+    const modeSpeedsKmh = {
+      driving: 40,
+      walking: 5,
+      cycling: 15
     };
 
     window.addEventListener('load', () => {
@@ -317,31 +351,191 @@
       return null;
     }
 
-    if (directionsBtn) {
-      directionsBtn.addEventListener('click', () => {
-        const originText = originInput ? originInput.value.trim() : '';
-        const destText = destinationInput ? destinationInput.value.trim() : '';
+    function fillCurrentLocation(targetInput, updateIssueCoords = false) {
+      if (!navigator.geolocation) {
+        if (infoBox) infoBox.textContent = 'Geolocation is not supported by your browser.';
+        return;
+      }
 
-        if (!destText) {
-          if (infoBox) infoBox.textContent = 'Enter or select a destination place first.';
-          return;
+      if (infoBox) infoBox.textContent = 'Getting your current GPS location...';
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const latlng = L.latLng(lat, lng);
+          const formatted = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+          if (targetInput) targetInput.value = formatted;
+          if (updateIssueCoords) pickedIssueLatLng = latlng;
+
+          if (userLocationMarker) {
+            userLocationMarker.setLatLng(latlng);
+          } else {
+            userLocationMarker = L.circleMarker(latlng, {
+              radius: 8,
+              fillColor: '#1a73e8',
+              color: '#ffffff',
+              weight: 2.5,
+              fillOpacity: 1
+            }).addTo(map);
+          }
+
+          userLocationMarker.bindPopup(`<strong>Your current location</strong><br>${formatted}`).openPopup();
+          map.setView(latlng, 16);
+
+          if (infoBox) infoBox.innerHTML = `<strong>Current location:</strong> ${formatted}`;
+        },
+        (error) => {
+          if (infoBox) infoBox.textContent = `Could not get location: ${error.message}`;
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    if (useOriginGpsBtn) {
+      useOriginGpsBtn.addEventListener('click', () => fillCurrentLocation(originInput, false));
+    }
+
+    if (useIssueGpsBtn) {
+      useIssueGpsBtn.addEventListener('click', () => fillCurrentLocation(issueLocationEl, true));
+    }
+
+    function formatDuration(seconds) {
+      if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+      const totalMins = Math.round(seconds / 60);
+      if (totalMins < 60) return `${totalMins} min`;
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return mins ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+    }
+
+    function formatDistance(meters) {
+      if (!Number.isFinite(meters) || meters <= 0) return '—';
+      if (meters < 1000) return `${Math.round(meters)} m`;
+      return `${(meters / 1000).toFixed(2)} km`;
+    }
+
+    async function drawRoute(originLatLng, destLatLng, mode = 'driving') {
+      if (!originLatLng || !destLatLng) return;
+
+      const coords = `${originLatLng.lng},${originLatLng.lat};${destLatLng.lng},${destLatLng.lat}`;
+      const url = `https://router.project-osrm.org/route/v1/${mode}/${coords}?overview=full&geometries=geojson`;
+
+      if (routeSummaryEl) {
+        routeSummaryEl.textContent = 'Calculating route...';
+      }
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Routing HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (!data.routes || !data.routes.length) {
+          throw new Error('No route found between those two points.');
         }
 
-        const originLatLng = resolvePlaceToLatLng(originText);
-        const destLatLng = resolvePlaceToLatLng(destText);
+        const route = data.routes[0];
+        const distanceMeters = route.distance;
+        const distanceKm = distanceMeters / 1000;
 
-        const originParam = originLatLng
-          ? `${originLatLng.lat},${originLatLng.lng}`
-          : encodeURIComponent(originText);
-        const destParam = destLatLng
-          ? `${destLatLng.lat},${destLatLng.lng}`
-          : encodeURIComponent(destText);
+        const selectedSeconds =
+          mode === 'driving'
+            ? route.duration
+            : (distanceKm / modeSpeedsKmh[mode]) * 3600;
 
-        const url = originText
-          ? `https://www.google.com/maps/dir/?api=1&origin=${originParam}&destination=${destParam}`
-          : `https://www.google.com/maps/dir/?api=1&destination=${destParam}`;
+        const drivingTime = formatDuration(route.duration);
+        const walkingTime = formatDuration((distanceKm / modeSpeedsKmh.walking) * 3600);
+        const cyclingTime = formatDuration((distanceKm / modeSpeedsKmh.cycling) * 3600);
 
-        window.open(url, '_blank', 'noopener');
+        routeLayerGroup.clearLayers();
+        if (!map.hasLayer(routeLayerGroup)) {
+          map.addLayer(routeLayerGroup);
+        }
+
+        const routeLine = L.geoJSON(route.geometry, {
+          style: {
+            color: modeColors[mode] || '#1565c0',
+            weight: 5,
+            opacity: 0.85
+          }
+        }).addTo(routeLayerGroup);
+
+        L.circleMarker(originLatLng, {
+          radius: 7,
+          fillColor: '#2e7d32',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 1
+        }).bindPopup('<strong>Start</strong>').addTo(routeLayerGroup);
+
+        const endMarker = L.circleMarker(destLatLng, {
+          radius: 7,
+          fillColor: '#c62828',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 1
+        }).bindPopup('<strong>Destination</strong>').addTo(routeLayerGroup);
+
+        const bounds = routeLine.getBounds();
+        if (bounds.isValid()) {
+          map.fitBounds(bounds.pad(0.15));
+        }
+
+        if (routeSummaryEl) {
+          routeSummaryEl.innerHTML =
+            `<strong>Distance:</strong> ${formatDistance(distanceMeters)}<br>` +
+            `<strong>Selected (${mode}):</strong> ${formatDuration(selectedSeconds)}<br>` +
+            `🚗 Vehicle: ${drivingTime} · 🚶 Walk: ${walkingTime} · 🚴 Cycle: ${cyclingTime}`;
+        }
+
+        endMarker.openPopup();
+      } catch (err) {
+        if (routeSummaryEl) {
+          routeSummaryEl.textContent = `Route error: ${err.message}`;
+        }
+      }
+    }
+
+    function triggerRouteFromInputs() {
+      const originText = originInput ? originInput.value.trim() : '';
+      const destText = destinationInput ? destinationInput.value.trim() : '';
+      const mode = travelModeEl ? travelModeEl.value : 'driving';
+
+      const originLatLng = resolvePlaceToLatLng(originText) || (userLocationMarker ? userLocationMarker.getLatLng() : null);
+      const destLatLng = resolvePlaceToLatLng(destText);
+
+      if (!originLatLng) {
+        if (routeSummaryEl) {
+          routeSummaryEl.textContent = 'Enter a valid From place/lat,lng or click "Use my current location".';
+        }
+        return;
+      }
+
+      if (!destLatLng) {
+        if (routeSummaryEl) {
+          routeSummaryEl.textContent = 'Select a map feature or enter a valid To lat,lng coordinate.';
+        }
+        return;
+      }
+
+      drawRoute(originLatLng, destLatLng, mode);
+    }
+
+    if (directionsBtn) {
+      directionsBtn.addEventListener('click', triggerRouteFromInputs);
+    }
+
+    if (travelModeEl) {
+      travelModeEl.addEventListener('change', triggerRouteFromInputs);
+    }
+
+    if (clearRouteBtn) {
+      clearRouteBtn.addEventListener('click', () => {
+        routeLayerGroup.clearLayers();
+        if (routeSummaryEl) {
+          routeSummaryEl.textContent = 'Route cleared.';
+        }
       });
     }
 
