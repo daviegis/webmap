@@ -19,14 +19,14 @@ body, html {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 90px;
+    padding: 0 50px;
     box-shadow: 0 2px 5px rgba(0,0,0,0.2);
     z-index: 1000;
     position: relative;
 }
 
 .brand h1 {
-    font-size: 3.0rem;
+    font-size: 2.5rem;
     letter-spacing: 0.5px;
 }
 
@@ -56,6 +56,15 @@ body, html {
     position: relative;
 }
 
+/* Phone view */
+@media (max-width: 600px) {
+    .navbar {
+        height: auto;
+        min-height: 56px;
+        padding: 10px 14px;
+        gap: 8px;
+    }
+
 .sidebar {
     width: 320px;
     background: #f8f9fa;
@@ -70,7 +79,7 @@ body, html {
 }
 
 .sidebar.collapsed {
-    margin-left: -320px;
+    margin-left: -300px;
 }
 
 .collapse-btn {
