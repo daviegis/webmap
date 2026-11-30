@@ -42,6 +42,44 @@
         <p class="hint">Click any shape for attributes. Search zooms to first match.</p>
       </div>
 
+      <!-- Directions Widget -->
+      <div class="widget directions-widget">
+        <h3>🧭 Directions</h3>
+        <div class="select-box">
+          <label for="origin-input">From (place or lat,lng)</label>
+          <input type="text" id="origin-input" placeholder="e.g. Main gate or 0.01, 36.81" />
+        </div>
+        <div class="select-box">
+          <label for="destination-input">To (place or lat,lng)</label>
+          <input type="text" id="destination-input" placeholder="Select a feature or enter place..." />
+        </div>
+        <button id="directions-btn" type="button">Get directions</button>
+      </div>
+
+      <!-- Issue Reporting Widget -->
+      <div class="widget issue-widget">
+        <h3>🚨 Report an issue</h3>
+        <div class="select-box">
+          <label for="issue-type">Issue type</label>
+          <select id="issue-type">
+            <option value="Pipe burst">Pipe burst</option>
+            <option value="Puncture">Puncture</option>
+            <option value="Mortality">Mortality</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="select-box">
+          <label for="issue-location">Location (click map or enter)</label>
+          <input type="text" id="issue-location" placeholder="Click map or enter lat,lng / place" />
+        </div>
+        <div class="select-box">
+          <label for="issue-notes">Notes</label>
+          <input type="text" id="issue-notes" placeholder="e.g. Near feeder road, details..." />
+        </div>
+        <button id="submit-issue-btn" type="button">Log issue</button>
+        <ul class="legend-list" id="issue-log-list"></ul>
+      </div>
+
       <!-- Map Legend Widget -->
       <div class="widget legend-widget">
         <h3>🗺️ Map legend</h3>
@@ -93,11 +131,34 @@
     const collapseBtn = document.getElementById('collapse-btn');
     const sidebar = document.getElementById('sidebar');
 
+    const originInput = document.getElementById('origin-input');
+    const destinationInput = document.getElementById('destination-input');
+    const directionsBtn = document.getElementById('directions-btn');
+
+    const issueTypeEl = document.getElementById('issue-type');
+    const issueLocationEl = document.getElementById('issue-location');
+    const issueNotesEl = document.getElementById('issue-notes');
+    const submitIssueBtn = document.getElementById('submit-issue-btn');
+    const issueLogList = document.getElementById('issue-log-list');
+
     const layerControl = L.control.layers(
       { 'Satellite': satellite, 'OpenStreetMap': osm },
       overlays,
       { collapsed: false }
     ).addTo(map);
+
+    const issuesLayerGroup = L.layerGroup().addTo(map);
+    overlays['Reported issues'] = issuesLayerGroup;
+    layerControl.addOverlay(issuesLayerGroup, 'Reported issues');
+
+    let pickedIssueLatLng = null;
+
+    const issueColors = {
+      'Pipe burst': '#0288d1',
+      'Puncture': '#ef6c00',
+      'Mortality': '#c62828',
+      'Other': '#5e35b1'
+    };
 
     window.addEventListener('load', () => {
       setTimeout(() => map.invalidateSize(), 150);
@@ -154,6 +215,7 @@
               const searchableText = `${title} ${cfg.name} ${Object.values(props).join(' ')}`.toLowerCase();
 
               leafletLayer.on('click', () => {
+                if (destinationInput) destinationInput.value = title;
                 if (!infoBox) return;
                 const entries = Object.entries(props);
                 infoBox.innerHTML = entries.length
@@ -201,6 +263,7 @@
 
     function focusItem(item) {
       if (!item) return;
+      if (destinationInput) destinationInput.value = item.title;
       if (overlays[item.theme] && !map.hasLayer(overlays[item.theme])) {
         map.addLayer(overlays[item.theme]);
       }
@@ -232,6 +295,123 @@
       }
 
       focusItem(match);
+    }
+
+    function resolvePlaceToLatLng(rawValue) {
+      const text = (rawValue || '').trim();
+      if (!text) return null;
+
+      const coordMatch = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+      if (coordMatch) {
+        return L.latLng(Number(coordMatch[1]), Number(coordMatch[2]));
+      }
+
+      const q = text.toLowerCase();
+      const found = allFeatures.find((f) => f.title.toLowerCase().includes(q));
+      if (!found) return null;
+
+      if (found.center) return L.latLng(found.center.lat, found.center.lng);
+      if (found.layer.getBounds && found.layer.getBounds().isValid()) {
+        return found.layer.getBounds().getCenter();
+      }
+      return null;
+    }
+
+    if (directionsBtn) {
+      directionsBtn.addEventListener('click', () => {
+        const originText = originInput ? originInput.value.trim() : '';
+        const destText = destinationInput ? destinationInput.value.trim() : '';
+
+        if (!destText) {
+          if (infoBox) infoBox.textContent = 'Enter or select a destination place first.';
+          return;
+        }
+
+        const originLatLng = resolvePlaceToLatLng(originText);
+        const destLatLng = resolvePlaceToLatLng(destText);
+
+        const originParam = originLatLng
+          ? `${originLatLng.lat},${originLatLng.lng}`
+          : encodeURIComponent(originText);
+        const destParam = destLatLng
+          ? `${destLatLng.lat},${destLatLng.lng}`
+          : encodeURIComponent(destText);
+
+        const url = originText
+          ? `https://www.google.com/maps/dir/?api=1&origin=${originParam}&destination=${destParam}`
+          : `https://www.google.com/maps/dir/?api=1&destination=${destParam}`;
+
+        window.open(url, '_blank', 'noopener');
+      });
+    }
+
+    map.on('click', (e) => {
+      pickedIssueLatLng = e.latlng;
+      if (issueLocationEl) {
+        issueLocationEl.value = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+      }
+    });
+
+    function parseIssueLocation(rawValue) {
+      const text = (rawValue || '').trim();
+      const coordMatch = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+      if (coordMatch) {
+        return L.latLng(Number(coordMatch[1]), Number(coordMatch[2]));
+      }
+      const matchedFeature = resolvePlaceToLatLng(text);
+      if (matchedFeature) return matchedFeature;
+      if (pickedIssueLatLng) return pickedIssueLatLng;
+      return map.getCenter();
+    }
+
+    if (submitIssueBtn) {
+      submitIssueBtn.addEventListener('click', () => {
+        const category = issueTypeEl ? issueTypeEl.value : 'Other';
+        const rawLoc = issueLocationEl ? issueLocationEl.value.trim() : '';
+        const notes = issueNotesEl ? issueNotesEl.value.trim() : '';
+        const latlng = parseIssueLocation(rawLoc);
+        const markerColor = issueColors[category] || '#c62828';
+        const timestamp = new Date().toLocaleString();
+
+        if (!map.hasLayer(issuesLayerGroup)) {
+          map.addLayer(issuesLayerGroup);
+        }
+
+        const marker = L.circleMarker(latlng, {
+          radius: 8,
+          fillColor: markerColor,
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 0.95
+        }).addTo(issuesLayerGroup);
+
+        marker.bindPopup(
+          `<strong>${category}</strong><br>` +
+          `<b>Location:</b> ${rawLoc || `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`}<br>` +
+          (notes ? `<b>Notes:</b> ${notes}<br>` : '') +
+          `<b>Time:</b> ${timestamp}`
+        ).openPopup();
+
+        if (issueLogList) {
+          const li = document.createElement('li');
+          li.className = 'legend-item';
+          li.style.cursor = 'pointer';
+          li.innerHTML =
+            `<span class="legend-color" style="background:${markerColor}"></span>` +
+            `<span><strong>${category}</strong> — ${notes || rawLoc || `${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}`}</span>`;
+          li.addEventListener('click', () => {
+            map.setView(latlng, 16);
+            marker.openPopup();
+          });
+          issueLogList.prepend(li);
+        }
+
+        if (issueNotesEl) issueNotesEl.value = '';
+        pickedIssueLatLng = null;
+        if (infoBox) {
+          infoBox.innerHTML = `<strong>Logged ${category}</strong> at ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}.`;
+        }
+      });
     }
 
     if (selectEl) {
