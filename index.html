@@ -85,7 +85,7 @@
     let initialBounds = null;
 
     const legendList = document.getElementById('legend-list');
-    const selectEl = document.getElementById('estate-select');
+    const selectEl = document.getElementById('feature-select');
     const searchInput = document.getElementById('search-input');
     const searchBtn = document.getElementById('search-btn');
     const infoBox = document.querySelector('.hint');
@@ -103,6 +103,23 @@
       setTimeout(() => map.invalidateSize(), 150);
     });
 
+    function getFeatureTitle(props, fallbackName, index) {
+      if (!props) return `${fallbackName} #${index + 1}`;
+      const keys = [
+        'name', 'Name', 'NAME',
+        'facility', 'Facility', 'FACILITY',
+        'estate', 'Estate', 'ESTATE',
+        'title', 'Title', 'LABEL', 'label'
+      ];
+      for (const key of keys) {
+        const val = props[key];
+        if (typeof val === 'string' && val.trim() !== '') {
+          return val.trim();
+        }
+      }
+      return `${fallbackName} #${index + 1}`;
+    }
+
     layerConfigs.forEach((cfg) => {
       const group = L.layerGroup().addTo(map);
       overlays[cfg.name] = group;
@@ -111,7 +128,7 @@
       if (legendList) {
         const li = document.createElement('li');
         li.className = 'legend-item';
-        li.innerHTML = `<span class="legend-swatch" style="background:${cfg.color}"></span><span>${cfg.name}</span>`;
+        li.innerHTML = `<span class="legend-color" style="background:${cfg.color}"></span><span>${cfg.name}</span>`;
         legendList.appendChild(li);
       }
 
@@ -133,7 +150,8 @@
               }),
             onEachFeature: (feature, leafletLayer) => {
               const props = feature.properties || {};
-              const title = props.name || props.Name || props.estate || cfg.name;
+              const title = getFeatureTitle(props, cfg.name, allFeatures.length);
+              const searchableText = `${title} ${cfg.name} ${Object.values(props).join(' ')}`.toLowerCase();
 
               leafletLayer.on('click', () => {
                 if (!infoBox) return;
@@ -151,7 +169,7 @@
                 center = leafletLayer.getLatLng();
               }
 
-              allFeatures.push({ title, theme: cfg.name, layer: leafletLayer, center });
+              allFeatures.push({ title, theme: cfg.name, layer: leafletLayer, center, searchableText });
             }
           }).addTo(group);
 
@@ -167,18 +185,23 @@
 
     function refreshSelect() {
       if (!selectEl) return;
-      selectEl.innerHTML = '<option value="">— named estate —</option>';
-      allFeatures.forEach((item, index) => {
+      const indexed = allFeatures.map((item, index) => ({ item, index }));
+      indexed.sort((a, b) =>
+        a.item.title.localeCompare(b.item.title) || a.item.theme.localeCompare(b.item.theme)
+      );
+
+      selectEl.innerHTML = '<option value="">— named feature —</option>';
+      indexed.forEach(({ item, index }) => {
         const opt = document.createElement('option');
-        opt.value = index;
-        opt.textContent = `${item.title} — ${item.theme}`;
+        opt.value = String(index);
+        opt.textContent = `${item.title} (${item.theme})`;
         selectEl.appendChild(opt);
       });
     }
 
     function focusItem(item) {
       if (!item) return;
-      if (!map.hasLayer(overlays[item.theme])) {
+      if (overlays[item.theme] && !map.hasLayer(overlays[item.theme])) {
         map.addLayer(overlays[item.theme]);
       }
       if (item.layer.getBounds && item.layer.getBounds().isValid()) {
@@ -193,7 +216,21 @@
       if (!searchInput) return;
       const q = searchInput.value.trim().toLowerCase();
       if (!q) return;
-      const match = allFeatures.find((f) => f.title.toLowerCase().includes(q));
+
+      if (!allFeatures.length) {
+        if (infoBox) infoBox.textContent = 'No features loaded yet. Verify data/*.geojson files exist and are valid.';
+        return;
+      }
+
+      const match =
+        allFeatures.find((f) => f.title.toLowerCase().includes(q)) ||
+        allFeatures.find((f) => f.searchableText.includes(q));
+
+      if (!match) {
+        if (infoBox) infoBox.textContent = `No feature found matching "${searchInput.value.trim()}".`;
+        return;
+      }
+
       focusItem(match);
     }
 
