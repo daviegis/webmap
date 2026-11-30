@@ -1,64 +1,233 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=2.0">
-    <title>TEA ESTATE</title>
-    <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TEA ESTATE</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-    <!-- Header Section -->
-    <header class="navbar">
-        <div class="brand">
-            <h1>TEA ESTATE</h1>
-            <p>Geospatial inventory · Interactive map</p>
-        </div>
-        <div class="header-actions">
-            <button id="reset-view-btn">Reset view</button>
-        </div>
-    </header>
-
-    <!-- Main Container -->
-    <div class="main-container">
-        <!-- Sidebar -->
-        <aside class="sidebar" id="sidebar">
-            <button class="collapse-btn" id="collapse-btn">‹ Collapse</button>
-            
-            <!-- Quick Search Widget -->
-            <div class="widget search-widget">
-                <h3>🔍 Quick search</h3>
-                <div class="search-box">
-                    <input type="text" id="search-input" placeholder="Type estate name...">
-                    <button id="search-btn">→</button>
-                </div>
-                <div class="select-box">
-                    <label>— or select from list —</label>
-                    <select id="estate-select">
-                        <option value="">— named estate —</option>
-                    </select>
-                </div>
-                <p class="hint">Click any shape for attributes. Search zooms to first match.</p>
-            </div>
-
-            <!-- Map Legend Widget -->
-            <div class="widget legend-widget">
-                <h3>🗺️ Map legend</h3>
-                <div class="badge" id="theme-count">8 DATA THEMES</div>
-                <ul class="legend-list" id="legend-list">
-                    <!-- Populated dynamically via JS -->
-                </ul>
-            </div>
-        </aside>
-
-        <!-- Map Container -->
-        <div id="map"></div>
+  <!-- Header Section -->
+  <header class="navbar">
+    <div class="brand">
+      <h1>TEA ESTATE</h1>
+      <p>Geospatial inventory · Interactive map</p>
     </div>
+    <div class="header-actions">
+      <button id="reset-view-btn" type="button">Reset view</button>
+    </div>
+  </header>
 
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-    <script src="script.js"></script>
+  <!-- Main Container -->
+  <div class="main-container">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <button class="collapse-btn" id="collapse-btn" type="button">‹ Collapse</button>
+
+      <!-- Quick Search Widget -->
+      <div class="widget search-widget">
+        <h3>🔍 Quick search</h3>
+        <div class="search-box">
+          <input type="text" id="search-input" placeholder="Type estate name..." />
+          <button id="search-btn" type="button">→</button>
+        </div>
+        <div class="select-box">
+          <label for="estate-select">— or select from list —</label>
+          <select id="estate-select">
+            <option value="">— named estate —</option>
+          </select>
+        </div>
+        <p class="hint">Click any shape for attributes. Search zooms to first match.</p>
+      </div>
+
+      <!-- Map Legend Widget -->
+      <div class="widget legend-widget">
+        <h3>🗺️ Map legend</h3>
+        <div class="badge" id="theme-count">8 DATA THEMES</div>
+        <ul class="legend-list" id="legend-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <div id="map"></div>
+  </div>
+
+  <!-- Leaflet JS + Inline App Script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const map = L.map('map').setView([0.0, 36.8], 13);
+
+    const satellite = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+    ).addTo(map);
+
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+
+    const layerConfigs = [
+      { name: 'Boundary extent', file: 'data/boundary.geojson', color: '#d4e157', style: { color: '#d4e157', weight: 2.5, fillOpacity: 0.05 } },
+      { name: 'Runway', file: 'data/runway.geojson', color: '#78909c', style: { color: '#78909c', weight: 2, fillOpacity: 0.6 } },
+      { name: 'Main route', file: 'data/main_route.geojson', color: '#6a1b9a', style: { color: '#6a1b9a', weight: 2.5 } },
+      { name: 'FEEDER', file: 'data/feeder.geojson', color: '#fdd835', style: { color: '#fdd835', weight: 1.8 } },
+      { name: 'River', file: 'data/river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
+      { name: 'Main house', file: 'data/main_house.geojson', color: '#4e342e', isPoint: true },
+      { name: 'Airstrip', file: 'data/airstrip.geojson', color: '#212121', isPoint: true },
+      { name: 'Hotel', file: 'data/hotel.geojson', color: '#1565c0', isPoint: true }
+    ];
+
+    const overlays = {};
+    const allFeatures = [];
+    let initialBounds = null;
+
+    const legendList = document.getElementById('legend-list');
+    const selectEl = document.getElementById('estate-select');
+    const searchInput = document.getElementById('search-input');
+    const searchBtn = document.getElementById('search-btn');
+    const infoBox = document.querySelector('.hint');
+    const resetBtn = document.getElementById('reset-view-btn');
+    const collapseBtn = document.getElementById('collapse-btn');
+    const sidebar = document.getElementById('sidebar');
+
+    const layerControl = L.control.layers(
+      { 'Satellite': satellite, 'OpenStreetMap': osm },
+      overlays,
+      { collapsed: false }
+    ).addTo(map);
+
+    window.addEventListener('load', () => {
+      setTimeout(() => map.invalidateSize(), 150);
+    });
+
+    layerConfigs.forEach((cfg) => {
+      const group = L.layerGroup().addTo(map);
+      overlays[cfg.name] = group;
+      layerControl.addOverlay(group, cfg.name);
+
+      if (legendList) {
+        const li = document.createElement('li');
+        li.className = 'legend-item';
+        li.innerHTML = `<span class="legend-swatch" style="background:${cfg.color}"></span><span>${cfg.name}</span>`;
+        legendList.appendChild(li);
+      }
+
+      fetch(cfg.file)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status} for ${cfg.file}`);
+          return res.json();
+        })
+        .then((geojson) => {
+          const layer = L.geoJSON(geojson, {
+            style: cfg.style || {},
+            pointToLayer: (feature, latlng) =>
+              L.circleMarker(latlng, {
+                radius: 7,
+                fillColor: cfg.color,
+                color: '#ffffff',
+                weight: 1.5,
+                fillOpacity: 0.9
+              }),
+            onEachFeature: (feature, leafletLayer) => {
+              const props = feature.properties || {};
+              const title = props.name || props.Name || props.estate || cfg.name;
+
+              leafletLayer.on('click', () => {
+                if (!infoBox) return;
+                const entries = Object.entries(props);
+                infoBox.innerHTML = entries.length
+                  ? `<strong>${title}</strong> (${cfg.name})<br>` +
+                    entries.map(([k, v]) => `<b>${k}:</b> ${v}`).join('<br>')
+                  : `<strong>${title}</strong> (${cfg.name})`;
+              });
+
+              let center = null;
+              if (leafletLayer.getBounds && leafletLayer.getBounds().isValid()) {
+                center = leafletLayer.getBounds().getCenter();
+              } else if (leafletLayer.getLatLng) {
+                center = leafletLayer.getLatLng();
+              }
+
+              allFeatures.push({ title, theme: cfg.name, layer: leafletLayer, center });
+            }
+          }).addTo(group);
+
+          if (cfg.name === 'Boundary extent' && layer.getBounds().isValid()) {
+            initialBounds = layer.getBounds();
+            map.fitBounds(initialBounds);
+          }
+
+          refreshSelect();
+        })
+        .catch((err) => console.warn(err.message));
+    });
+
+    function refreshSelect() {
+      if (!selectEl) return;
+      selectEl.innerHTML = '<option value="">— named estate —</option>';
+      allFeatures.forEach((item, index) => {
+        const opt = document.createElement('option');
+        opt.value = index;
+        opt.textContent = `${item.title} — ${item.theme}`;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function focusItem(item) {
+      if (!item) return;
+      if (!map.hasLayer(overlays[item.theme])) {
+        map.addLayer(overlays[item.theme]);
+      }
+      if (item.layer.getBounds && item.layer.getBounds().isValid()) {
+        map.fitBounds(item.layer.getBounds().pad(0.2));
+      } else if (item.center) {
+        map.setView(item.center, 16);
+      }
+      item.layer.fire('click');
+    }
+
+    function runSearch() {
+      if (!searchInput) return;
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) return;
+      const match = allFeatures.find((f) => f.title.toLowerCase().includes(q));
+      focusItem(match);
+    }
+
+    if (selectEl) {
+      selectEl.addEventListener('change', (e) => {
+        if (e.target.value !== '') {
+          focusItem(allFeatures[Number(e.target.value)]);
+        }
+      });
+    }
+
+    if (searchBtn) searchBtn.addEventListener('click', runSearch);
+    if (searchInput) {
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runSearch();
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (initialBounds) {
+          map.fitBounds(initialBounds);
+        } else {
+          map.setView([0.0, 36.8], 13);
+        }
+      });
+    }
+
+    if (collapseBtn && sidebar) {
+      collapseBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+        setTimeout(() => map.invalidateSize(), 220);
+      });
+    }
+  </script>
 </body>
 </html>
