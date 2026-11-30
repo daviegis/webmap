@@ -1,0 +1,8 @@
+{
+"type": "FeatureCollection",
+"name": "Main house",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "id": null, "Name": "Hotel", "description": null, "timestamp": null, "begin": null, "end": null, "altitudeMode": null, "tessellate": -1, "extrude": 0, "visibility": -1, "drawOrder": null, "icon": null }, "geometry": { "type": "Point", "coordinates": [ 38.347801730690293, -2.598202471047572, 0.0 ] } }
+]
+}
