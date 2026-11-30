@@ -1,118 +1,141 @@
-// Default view coordinates (Maseno Region)
-const initialCenter = [-0.0039, 34.6012];
-const initialZoom = 16;
+const map = L.map('map').setView([0.0, 36.8], 13);
 
-const map = L.map('map', { zoomControl: false }).setView(initialCenter, initialZoom);
+const satellite = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Tiles &copy; Esri' }
+).addTo(map);
 
-// Add custom zoom control position
-L.control.zoom({ position: 'topleft' }).addTo(map);
+const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+});
 
-// OpenStreetMap Tile Layer
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap contributors'
-}).addTo(map);
-
-// Define Layer Categories with distinct colors
 const layerConfigs = [
-    { key: 'admin', label: 'Administration', color: '#0d3b66', file: 'data/administration.geojson' },
-    { key: 'hostels', label: 'Hostels', color: '#2a9d8f', file: 'data/hostels.geojson' },
-    { key: 'labs', label: 'Labs', color: '#e76f51', file: 'data/labs.geojson' }
+  { name: 'Boundary extent', file: 'data/boundary.geojson', color: '#d4e157', style: { color: '#d4e157', weight: 2.5, fillOpacity: 0.05 } },
+  { name: 'Runway', file: 'data/runway.geojson', color: '#78909c', style: { color: '#78909c', weight: 2, fillOpacity: 0.6 } },
+  { name: 'Main route', file: 'data/main_route.geojson', color: '#6a1b9a', style: { color: '#6a1b9a', weight: 2.5 } },
+  { name: 'FEEDER', file: 'data/feeder.geojson', color: '#fdd835', style: { color: '#fdd835', weight: 1.8 } },
+  { name: 'River', file: 'data/river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
+  { name: 'Main house', file: 'data/main_house.geojson', color: '#4e342e', isPoint: true },
+  { name: 'Airstrip', file: 'data/airstrip.geojson', color: '#212121', isPoint: true },
+  { name: 'Hotel', file: 'data/hotel.geojson', color: '#1565c0', isPoint: true }
 ];
 
-const overlayLayers = {};
+const overlays = {};
 const allFeatures = [];
+let initialBounds = null;
 
-// Initialize Legend UI
 const legendList = document.getElementById('legend-list');
-document.getElementById('theme-count').innerText = `${layerConfigs.length} DATA THEMES`;
+const selectEl = document.getElementById('feature-select');
+const searchInput = document.getElementById('search-input');
+const searchBtn = document.getElementById('search-btn');
+const infoBox = document.getElementById('info-box');
+const resetBtn = document.getElementById('reset-view');
+const collapseBtn = document.getElementById('collapse-btn');
+const sidebar = document.getElementById('sidebar');
 
-layerConfigs.forEach(config => {
-    // Build legend items
-    const li = document.createElement('li');
-    li.className = 'legend-item';
-    li.innerHTML = `<span class="legend-color" style="background:${config.color}"></span> ${config.label}`;
-    legendList.appendChild(li);
+layerConfigs.forEach((cfg) => {
+  overlays[cfg.name] = L.layerGroup().addTo(map);
 
-    // Initialize Leaflet Layer Groups
-    const group = L.layerGroup().addTo(map);
-    overlayLayers[config.label] = group;
+  const li = document.createElement('li');
+  li.className = 'legend-item';
+  li.innerHTML = `<span class="legend-swatch" style="background:${cfg.color}"></span><span>${cfg.name}</span>`;
+  legendList.appendChild(li);
 
-    // Fetch GeoJSON data
-    fetch(config.file)
-        .then(res => res.json())
-        .then(data => {
-            const geoLayer = L.geoJson(data, {
-                style: {
-                    fillColor: config.color,
-                    color: '#ffffff',
-                    weight: 1.5,
-                    fillOpacity: 0.75
-                },
-                onEachFeature: (feature, layer) => {
-                    const name = feature.properties.name || 'Unnamed Feature';
-                    
-                    // Bind popup card
-                    layer.bindPopup(`
-                        <div style="font-size:13px;">
-                            <strong style="color:${config.color};">${name}</strong><br>
-                            <b>Category:</b> ${config.label}<br>
-                            ${feature.properties.description ? `<b>Info:</b> ${feature.properties.description}` : ''}
-                        </div>
-                    `);
+  fetch(cfg.file)
+    .then((res) => res.json())
+    .then((geojson) => {
+      const layer = L.geoJSON(geojson, {
+        style: cfg.style || {},
+        pointToLayer: (feature, latlng) =>
+          L.circleMarker(latlng, {
+            radius: 7,
+            fillColor: cfg.color,
+            color: '#ffffff',
+            weight: 1.5,
+            fillOpacity: 0.9
+          }),
+        onEachFeature: (feature, leafletLayer) => {
+          const props = feature.properties || {};
+          const title = props.name || props.Name || props.estate || cfg.name;
 
-                    // Collect feature reference for quick search
-                    allFeatures.push({ name: name, layer: layer });
-                    populateDropdown(name);
-                }
-            });
-            geoLayer.addTo(group);
-        })
-        .catch(err => console.warn(`Note: Could not load ${config.file}. Place valid GeoJSON files in /data directory.`));
+          leafletLayer.on('click', () => {
+            const entries = Object.entries(props);
+            infoBox.innerHTML = entries.length
+              ? `<strong>${title}</strong> (${cfg.name})<br>` +
+                entries.map(([k, v]) => `<b>${k}:</b> ${v}`).join('<br>')
+              : `<strong>${title}</strong> (${cfg.name})`;
+          });
+
+          const center = leafletLayer.getBounds
+            ? leafletLayer.getBounds().getCenter()
+            : leafletLayer.getLatLng();
+
+          allFeatures.push({ title, theme: cfg.name, layer: leafletLayer, center });
+        }
+      }).addTo(overlays[cfg.name]);
+
+      if (cfg.name === 'Boundary extent' && layer.getBounds().isValid()) {
+        initialBounds = layer.getBounds();
+        map.fitBounds(initialBounds);
+      }
+
+      refreshSelect();
+    })
+    .catch((err) => console.error(`Failed to load ${cfg.file}:`, err));
 });
 
-// Add native Leaflet Layer Toggle control (Top-Right)[cite: 1]
-L.control.layers(null, overlayLayers, { collapsed: false, position: 'topright' }).addTo(map);
+L.control.layers({ 'Satellite': satellite, 'OpenStreetMap': osm }, overlays, { collapsed: false }).addTo(map);
 
-// Populate Dropdown Options
-function populateDropdown(name) {
-    const select = document.getElementById('facility-select');
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    select.appendChild(option);
+function refreshSelect() {
+  selectEl.innerHTML = '<option value="">— named estate —</option>';
+  allFeatures.forEach((item, index) => {
+    const opt = document.createElement('option');
+    opt.value = index;
+    opt.textContent = `${item.title} — ${item.theme}`;
+    selectEl.appendChild(opt);
+  });
 }
 
-// Search and Highlight Logic
-function searchAndZoom(searchTerm) {
-    if (!searchTerm) return;
-    const match = allFeatures.find(f => f.name.toLowerCase().includes(searchTerm.toLowerCase()));
-    
-    if (match) {
-        map.fitBounds(match.layer.getBounds(), { maxZoom: 18, animate: true });
-        match.layer.openPopup();
-    } else {
-        alert('Facility not found!');
-    }
+function focusItem(item) {
+  if (!item) return;
+  if (!map.hasLayer(overlays[item.theme])) {
+    map.addLayer(overlays[item.theme]);
+  }
+  if (item.layer.getBounds && item.layer.getBounds().isValid()) {
+    map.fitBounds(item.layer.getBounds().pad(0.2));
+  } else {
+    map.setView(item.center, 16);
+  }
+  item.layer.fire('click');
 }
 
-// Event Listeners
-document.getElementById('search-btn').addEventListener('click', () => {
-    searchAndZoom(document.getElementById('search-input').value);
+function runSearch() {
+  const q = searchInput.value.trim().toLowerCase();
+  if (!q) return;
+  const match = allFeatures.find((f) => f.title.toLowerCase().includes(q));
+  focusItem(match);
+}
+
+selectEl.addEventListener('change', (e) => {
+  if (e.target.value !== '') {
+    focusItem(allFeatures[Number(e.target.value)]);
+  }
 });
 
-document.getElementById('search-input').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') searchAndZoom(e.target.value);
+searchBtn.addEventListener('click', runSearch);
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runSearch();
 });
 
-document.getElementById('facility-select').addEventListener('change', (e) => {
-    searchAndZoom(e.target.value);
+resetBtn.addEventListener('click', () => {
+  if (initialBounds) {
+    map.fitBounds(initialBounds);
+  } else {
+    map.setView([0.0, 36.8], 13);
+  }
 });
 
-document.getElementById('reset-view-btn').addEventListener('click', () => {
-    map.setView(initialCenter, initialZoom);
-});
-
-document.getElementById('collapse-btn').addEventListener('click', () => {
-    document.getElementById('sidebar').classList.toggle('collapsed');
+collapseBtn.addEventListener('click', () => {
+  sidebar.classList.toggle('collapsed');
+  setTimeout(() => map.invalidateSize(), 220);
 });
