@@ -19,14 +19,14 @@ body, html {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 50px;
+    padding: 0 90px;
     box-shadow: 0 2px 5px rgba(0,0,0,0.2);
     z-index: 1000;
     position: relative;
 }
 
 .brand h1 {
-    font-size: 2.5rem;
+    font-size: 3.0rem;
     letter-spacing: 0.5px;
 }
 
