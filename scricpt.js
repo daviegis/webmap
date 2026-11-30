@@ -12,12 +12,12 @@ const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 const layerConfigs = [
   { name: 'Boundary extent', file: 'boundary.geojson', color: '#d4e157', style: { color: '#d4e157', weight: 2.5, fillOpacity: 0.05 } },
   { name: 'Runway', file: 'runway.geojson', color: '#78909c', style: { color: '#78909c', weight: 2, fillOpacity: 0.6 } },
-  { name: 'Main route', file: 'data/main_route.geojson', color: '#6a1b9a', style: { color: '#6a1b9a', weight: 2.5 } },
-  { name: 'FEEDER', file: 'data/feeder.geojson', color: '#fdd835', style: { color: '#fdd835', weight: 1.8 } },
-  { name: 'River', file: 'data/river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
-  { name: 'Main house', file: 'data/main_house.geojson', color: '#4e342e', isPoint: true },
+  { name: 'Main route', file: 'main_route.geojson', color: '#6a1b9a', style: { color: '#6a1b9a', weight: 2.5 } },
+  { name: 'FEEDER', file: 'feeder.geojson', color: '#fdd835', style: { color: '#fdd835', weight: 1.8 } },
+  { name: 'River', file: 'river.geojson', color: '#0288d1', style: { color: '#0288d1', weight: 2 } },
+  { name: 'Main house', file: 'main_house.geojson', color: '#4e342e', isPoint: true },
   { name: 'Airstrip', file: 'airstrip.geojson', color: '#212121', isPoint: true },
-  { name: 'Hotel', file: 'data/hotel.geojson', color: '#1565c0', isPoint: true }
+  { name: 'Hotel', file: 'data hotel.geojson', color: '#1565c0', isPoint: true }
 ];
 
 const overlays = {};
